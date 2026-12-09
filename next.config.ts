@@ -41,6 +41,11 @@ const nextConfig: NextConfig = {
       { source: "/icones-3d/:file*", headers: [{ key: "Cache-Control", value: "public, max-age=604800, stale-while-revalidate=86400" }] },
     ];
   },
+  experimental: {
+    // Executa loaders do Turbopack (como @tailwindcss/turbopack) em worker threads em vez de
+    // processos filhos via socket local, evitando falha em ambientes de build restritos (ex.: Hostinger).
+    turbopackPluginRuntimeStrategy: "workerThreads",
+  },
   turbopack: {
     rules: {
       "*.css": {

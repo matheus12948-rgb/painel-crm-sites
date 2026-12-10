@@ -22,7 +22,8 @@ export const lerMarca = cache(async () => {
 /** Configurações completas (só para o admin logado). */
 export const lerSettings = cache(async (): Promise<Settings> => {
   const supabase = await createClient();
-  const { data } = await supabase.from("settings").select("*").eq("id", 1).maybeSingle();
+  const { data, error } = await supabase.from("settings").select("*").eq("id", 1).maybeSingle();
+  if (error) console.error("[marca] erro ao ler settings:", error.message);
   return {
     company_name: data?.company_name ?? MARCA_PADRAO.company_name,
     owner_name: data?.owner_name ?? "",

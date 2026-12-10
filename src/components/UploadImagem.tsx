@@ -20,8 +20,36 @@ async function reduzir(arquivo: File, max = 512): Promise<Blob> {
   return new Promise((ok, erro) => canvas.toBlob((b) => (b ? ok(b) : erro(new Error("Falha ao converter a imagem."))), "image/webp", 0.88));
 }
 
-export function UploadImagem({ nome, pasta, valorInicial, rotulo, redondo, dica }: { nome: string; pasta: string; valorInicial: string | null; rotulo: string; redondo?: boolean; dica?: string }) {
+function erroUploadAmigavel(err: unknown) {
+  const msg = err instanceof Error ? err.message : String(err ?? "");
+  if (/row-level|permiss|not authorized|jwt|403/i.test(msg)) return "Sem permissão para enviar imagem. Entre de novo no painel.";
+  if (/size|large|payload|413/i.test(msg)) return "Imagem grande demais (máximo 2 MB após otimização).";
+  return msg ? `Não foi possível enviar: ${msg}` : "Não foi possível enviar a imagem.";
+}
+
+export function UploadImagem({
+  nome,
+  pasta,
+  valorInicial,
+  rotulo,
+  redondo,
+  dica,
+  onChange,
+}: {
+  nome: string;
+  pasta: string;
+  valorInicial: string | null;
+  rotulo: string;
+  redondo?: boolean;
+  dica?: string;
+  onChange?: (url: string) => void;
+}) {
   const [url, setUrl] = useState(valorInicial ?? "");
+  const [inicialAnterior, setInicialAnterior] = useState(valorInicial);
+  if (valorInicial !== inicialAnterior) {
+    setInicialAnterior(valorInicial);
+    setUrl(valorInicial ?? "");
+  }
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -40,12 +68,20 @@ export function UploadImagem({ nome, pasta, valorInicial, rotulo, redondo, dica 
       const supabase = createClient();
       const { error } = await supabase.storage.from("marca").upload(caminho, blob, { contentType: "image/webp", upsert: false });
       if (error) throw error;
-      setUrl(supabase.storage.from("marca").getPublicUrl(caminho).data.publicUrl);
+      const publicUrl = supabase.storage.from("marca").getPublicUrl(caminho).data.publicUrl;
+      setUrl(publicUrl);
+      onChange?.(publicUrl);
     } catch (err) {
-      setErro(`Não foi possível enviar: ${err instanceof Error ? err.message : "erro"}`);
+      setErro(erroUploadAmigavel(err));
     } finally {
       setEnviando(false);
     }
+  };
+
+  const remover = () => {
+    setErro(null);
+    setUrl("");
+    onChange?.("");
   };
 
   return (
@@ -65,7 +101,7 @@ export function UploadImagem({ nome, pasta, valorInicial, rotulo, redondo, dica 
             {enviando ? "Enviando..." : url ? "Trocar" : "Enviar imagem"}
           </button>
           {url && !enviando && (
-            <button type="button" onClick={() => setUrl("")} className="btn btn-ghost btn-sm">
+            <button type="button" onClick={remover} className="btn btn-ghost btn-sm">
               Remover
             </button>
           )}

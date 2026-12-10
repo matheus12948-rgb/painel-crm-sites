@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { salvarConfiguracoes, salvarMarca, type DadosMarca } from "@/lib/actions/configuracoes";
+import { useRouter } from "next/navigation";
+import { salvarConfiguracoes, type DadosMarca } from "@/lib/actions/configuracoes";
 import { hojeISO } from "@/lib/format";
 import { corSobre, PALETA_SUGERIDA } from "@/lib/tema";
 import type { Settings } from "@/lib/types";
@@ -42,6 +43,7 @@ function validarMarcaLocal(d: DadosMarca): string | null {
 }
 
 export function FormularioMarca({ s }: { s: Settings }) {
+  const router = useRouter();
   const [cor, setCor] = useState(s.primary_color);
   const [modelo, setModelo] = useState(s.charge_template);
   const [empresa, setEmpresa] = useState(s.company_name);
@@ -130,26 +132,33 @@ export function FormularioMarca({ s }: { s: Settings }) {
     }
 
     try {
-      const res = await salvarMarca(norm);
-      if (res?.erro) {
+      const r = await fetch("/api/configuracoes/marca", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(norm),
+      });
+      const res = (await r.json().catch(() => null)) as { ok?: string; erro?: string } | null;
+      if (!r.ok || res?.erro) {
         if (montadoRef.current) {
           setStatusMarca("erro");
-          setErroMarca(res.erro);
+          setErroMarca(res?.erro ?? `Não foi possível salvar (HTTP ${r.status}).`);
         }
       } else {
         salvoRef.current = norm;
         if (montadoRef.current) {
           setStatusMarca("salvo");
           setErroMarca(null);
+          router.refresh();
           salvoTimerRef.current = setTimeout(() => {
             if (montadoRef.current) setStatusMarca((atual) => (atual === "salvo" ? "ocioso" : atual));
           }, 3500);
         }
       }
-    } catch {
+    } catch (err) {
+      console.error("[marca] falha ao enviar PATCH:", err);
       if (montadoRef.current) {
         setStatusMarca("erro");
-        setErroMarca("Não foi possível salvar agora. Tente de novo em instantes.");
+        setErroMarca("Falha de conexão ao salvar. Verifique sua internet e tente de novo.");
       }
     } finally {
       emVooRef.current = false;
@@ -197,7 +206,12 @@ export function FormularioMarca({ s }: { s: Settings }) {
         if (pendente) {
           const norm = normalizarMarca(pendente);
           if (!validarMarcaLocal(norm) && !marcaIgual(norm, salvoRef.current)) {
-            void salvarMarca(norm);
+            void fetch("/api/configuracoes/marca", {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(norm),
+              keepalive: true,
+            });
           }
         }
       }

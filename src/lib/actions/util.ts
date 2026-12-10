@@ -65,20 +65,37 @@ export function email(fd: FormData, nome: string) {
 
 export const uuid = (v: string) => /^[0-9a-f-]{36}$/i.test(v);
 
+function extrairMensagem(e: unknown): { msg: string; code: string } {
+  if (e instanceof Error) return { msg: e.message, code: "" };
+  if (typeof e === "object" && e !== null) {
+    const obj = e as Record<string, unknown>;
+    const msg = typeof obj.message === "string" ? obj.message : "";
+    const details = typeof obj.details === "string" ? obj.details : "";
+    const code = typeof obj.code === "string" ? obj.code : "";
+    const combinado = [msg, details].filter(Boolean).join(" — ");
+    if (combinado) return { msg: combinado, code };
+  }
+  return { msg: String(e), code: "" };
+}
+
 /** Converte qualquer erro em mensagem curta e amigável para a tela. */
 export function mensagemErro(e: unknown): { erro: string } {
   if (e instanceof ErroCampo) return { erro: e.message };
-  const msg = e instanceof Error ? e.message : String(e);
+  const { msg, code } = extrairMensagem(e);
   const desligado = msg.match(/desligado_demo: ([^\n]+)/);
   if (desligado) return { erro: desligado[1] };
   const limite = msg.match(/limite_demo: ([^\n]+)/);
   if (limite) return { erro: limite[1] };
-  if (/permiss|row-level|42501|JWT/i.test(msg)) return { erro: "Sem permissão. Entre de novo no painel." };
-  if (/charges_contrato_mes_unico|duplicate key/i.test(msg)) return { erro: "Já existe um registro igual a este." };
-  if (/violates check constraint/i.test(msg)) return { erro: "Algum valor está fora do permitido. Confira os campos." };
-  if (/foreign key/i.test(msg)) return { erro: "Este item está ligado a outro registro e não pode ser alterado assim." };
-  console.error("[painel]", msg);
-  return { erro: "Não foi possível salvar agora. Tente de novo em instantes." };
+  if (code === "42501" || /permiss|row-level|42501|JWT/i.test(msg)) return { erro: "Sem permissão. Entre de novo no painel." };
+  if (code === "23505" || /charges_contrato_mes_unico|duplicate key/i.test(msg)) return { erro: "Já existe um registro igual a este." };
+  if (code === "23514" || /violates check constraint/i.test(msg)) return { erro: "Algum valor está fora do permitido. Confira os campos." };
+  if (code === "23503" || /foreign key/i.test(msg)) return { erro: "Este item está ligado a outro registro e não pode ser alterado assim." };
+  if (code === "42703" || code === "42P01" || /schema cache|does not exist/i.test(msg)) {
+    console.error("[painel]", code, msg);
+    return { erro: "O banco de dados precisa estar atualizado com as migrations do painel." };
+  }
+  console.error("[painel]", code, msg);
+  return { erro: code ? `Não foi possível salvar (${code}). Tente de novo em instantes.` : "Não foi possível salvar agora. Tente de novo em instantes." };
 }
 
 /** Atualiza todas as telas do painel depois de uma mudança. */
